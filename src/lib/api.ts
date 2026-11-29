@@ -625,7 +625,7 @@ export async function updateMyProfile(patch: {
 
 export async function updateOrganization(
   id: string,
-  patch: { name?: string; slug?: string; logo?: string | null }
+  patch: { name?: string; slug?: string; logo?: string | null; writing_rules?: string | null }
 ): Promise<Organization> {
   const data = await submissionsRequest<{ data: Organization }>(
     `/api/organizations/${id}`,

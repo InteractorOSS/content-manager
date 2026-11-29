@@ -30,6 +30,12 @@ model Organization {
   // (G#33): canonical profile URLs (company site, LinkedIn, X, …) tying the
   // Organization node to one real entity across the web.
   same_as     String[] @default([])
+  // House rules every AI client follows when it writes for this org, in the
+  // org's own words (e.g. "link at least 3 related posts", "after a post is
+  // published, draft a LinkedIn company-page post for it"). Set under
+  // Settings → Organization; reaches clients through whoami (/api/me) and is
+  // pointed to by the MCP server instructions. Plain text, owner/admin only.
+  writing_rules String?
   inserted_at DateTime @default(now())
   updated_at  DateTime @updatedAt
 

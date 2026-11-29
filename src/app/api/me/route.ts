@@ -35,13 +35,16 @@ export async function GET(req: NextRequest) {
     where: { user_id: actor.user.id },
     select: {
       role: true,
-      organization: { select: { id: true, name: true, slug: true } },
+      organization: { select: { id: true, name: true, slug: true, writing_rules: true } },
     },
     orderBy: { inserted_at: "asc" },
   });
   const active = memberships.find(
     (m) => m.organization.id === actor.organizationId
   );
+  // Writing rules are reported for the active org only; the other orgs in the
+  // list keep their old shape.
+  const orgRef = (o: { id: string; name: string; slug: string }) => ({ id: o.id, name: o.name, slug: o.slug });
 
   return NextResponse.json({
     data: {
@@ -49,7 +52,11 @@ export async function GET(req: NextRequest) {
       // organization_id / membership_role predate the switcher and are kept
       // exactly as they were — existing UI gating reads them.
       organization_id: actor.organizationId,
-      organization: active?.organization ?? null,
+      organization: active ? orgRef(active.organization) : null,
+      // The active organization's own writing rules (Settings → Organization):
+      // house rules an AI client follows for every post it writes here, on top
+      // of the MCP server's writing guidance. null when none are set.
+      writing_rules: active?.organization.writing_rules ?? null,
       membership_role: actor.membershipRole,
       roles: actor.roles,
       // The GLOBAL grant, on its own key. `roles` is a merged list and cannot
@@ -60,7 +67,7 @@ export async function GET(req: NextRequest) {
       // Every org this user belongs to. The active one is whichever the
       // credential selected — for a token, the org it is bound to.
       organizations: memberships.map((m) => ({
-        ...m.organization,
+        ...orgRef(m.organization),
         role: m.role,
         active: m.organization.id === actor.organizationId,
       })),

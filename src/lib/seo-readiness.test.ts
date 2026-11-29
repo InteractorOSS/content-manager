@@ -126,6 +126,34 @@ describe("checkPostReadiness — warnings", () => {
     ).toContainEqual(expect.objectContaining({ key: "few_internal_links" }));
   });
 
+  it("counts absolute links to the org's own site hosts as internal", () => {
+    const html =
+      '<h2>Q?</h2><p><a href="https://www.example.com/post/one">one</a> ' +
+      '<a href="https://example.com/post/two">two</a> <a href="https://other.org/x">src</a> 92%</p>';
+    const withSites = checkPostReadiness(goodPost({ content_html: html, site_urls: ["https://www.example.com/post"] }));
+    expect(withSites.warnings).not.toContainEqual(expect.objectContaining({ key: "few_internal_links" }));
+    expect(withSites.warnings).not.toContainEqual(expect.objectContaining({ key: "no_outbound_source" }));
+
+    const withoutSites = checkPostReadiness(goodPost({ content_html: html }));
+    expect(withoutSites.warnings).toContainEqual(
+      expect.objectContaining({ key: "few_internal_links", message: expect.stringContaining("Settings → Sites") })
+    );
+  });
+
+  it("does not count an own-site link as an outbound source", () => {
+    const html = '<h2>Q?</h2><p><a href="/a">a</a> <a href="https://example.com/b">b</a> 92%</p>';
+    expect(
+      checkPostReadiness(goodPost({ content_html: html, site_urls: ["https://example.com"] })).warnings
+    ).toContainEqual(expect.objectContaining({ key: "no_outbound_source" }));
+  });
+
+  it("ignores protocol-relative, anchor and mailto links", () => {
+    const html = '<h2>Q?</h2><p><a href="//cdn.x/a">a</a> <a href="#top">b</a> <a href="mailto:a@b.c">c</a></p>';
+    expect(checkPostReadiness(goodPost({ content_html: html })).warnings).toContainEqual(
+      expect.objectContaining({ key: "few_internal_links", message: expect.stringContaining("Only 0") })
+    );
+  });
+
   it("warns with no outbound link to an external source", () => {
     expect(
       checkPostReadiness(
