@@ -32,6 +32,14 @@ export interface ReadinessInput {
   featured_image: string | null;
   featured_image_alt: string | null;
   excerpt?: string | null;
+  /**
+   * Base URLs of this organization's registered sites (Site.url). An absolute
+   * link to one of their hosts counts as internal, so a post that links its
+   * sibling posts by full URL (https://www.example.com/post/…), as writers
+   * and AI clients usually do, isn't told it has no internal links. Absent or
+   * empty: only site-relative links ("/…") count, as before.
+   */
+  site_urls?: string[];
 }
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -113,8 +121,53 @@ function errors(input: ReadinessInput): ReadinessFinding[] {
 }
 
 const QUESTION_HEADING = /<h2[^>]*>([\s\S]*?)<\/h2>/gi;
-const INTERNAL_LINK = /<a\b[^>]*href\s*=\s*["']\/(?!\/)[^"']*["']/gi;
-const EXTERNAL_LINK = /<a\b[^>]*href\s*=\s*["']https?:\/\/[^"']*["']/gi;
+const LINK_HREF = /<a\b[^>]*href\s*=\s*["']([^"']*)["']/gi;
+
+/** Hostname without a leading "www.", so www.example.com and example.com match. */
+function bareHost(hostname: string): string {
+  return hostname.toLowerCase().replace(/^www\./, "");
+}
+
+function siteHosts(siteUrls: string[] | undefined): Set<string> {
+  const hosts = new Set<string>();
+  for (const u of siteUrls ?? []) {
+    try {
+      hosts.add(bareHost(new URL(u).hostname));
+    } catch {
+      // A malformed site URL just doesn't widen what counts as internal.
+    }
+  }
+  return hosts;
+}
+
+/**
+ * Count a body's internal and external links. Internal: a site-relative path
+ * ("/…", not protocol-relative "//…") or an absolute http(s) link to one of
+ * the organization's own site hosts. External: any other absolute http(s)
+ * link. Anchors, mailto: and the like are neither.
+ */
+export function countLinks(html: string, siteUrls?: string[]): { internal: number; external: number } {
+  const hosts = siteHosts(siteUrls);
+  let internal = 0;
+  let external = 0;
+  for (const m of html.matchAll(LINK_HREF)) {
+    const href = m[1].trim();
+    if (href.startsWith("/") && !href.startsWith("//")) {
+      internal++;
+      continue;
+    }
+    if (!/^https?:\/\//i.test(href)) continue;
+    let host: string;
+    try {
+      host = bareHost(new URL(href).hostname);
+    } catch {
+      continue;
+    }
+    if (hosts.has(host)) internal++;
+    else external++;
+  }
+  return { internal, external };
+}
 /**
  * A number with unit-like or percent context — the loose "statistic" signal,
  * not a citation checker. Split into two alternatives rather than one
@@ -137,12 +190,17 @@ function warnings(input: ReadinessInput): ReadinessFinding[] {
   if (questionHeadings.length === 0) {
     out.push({ key: "no_question_heading", message: "No H2 is phrased as a question — AI answer engines favor question-shaped headings." });
   }
-  const internalLinks = [...html.matchAll(INTERNAL_LINK)].length;
-  if (internalLinks < 2) {
-    out.push({ key: "few_internal_links", message: `Only ${internalLinks} internal link(s) — aim for at least 2.` });
+  const links = countLinks(html, input.site_urls);
+  if (links.internal < 2) {
+    const hint = input.site_urls?.length
+      ? ""
+      : " Links to this site's own posts by full URL count once the site has a URL under Settings → Sites.";
+    out.push({
+      key: "few_internal_links",
+      message: `Only ${links.internal} internal link(s) — aim for at least 2.${hint}`,
+    });
   }
-  const externalLinks = [...html.matchAll(EXTERNAL_LINK)].length;
-  if (externalLinks === 0) {
+  if (links.external === 0) {
     out.push({ key: "no_outbound_source", message: "No outbound link to a primary source." });
   }
   if (!STATISTIC.test(text)) {

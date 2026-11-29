@@ -23,7 +23,10 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   const post = await db.post.findUnique({ where: { id } });
   if (!post) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const result = checkPostReadiness(post);
+  // Every registered site of the org, not just the post's own: a link from a
+  // blog post to the org's docs site is still a link within the org's web.
+  const sites = await db.site.findMany({ select: { url: true } });
+  const result = checkPostReadiness({ ...post, site_urls: sites.map((s) => s.url) });
   const duplicate = await checkDuplicateTitleInOrg(db, post.id, post.title);
   if (duplicate) result.warnings.push(duplicate);
 

@@ -277,6 +277,29 @@ describe("GET /api/me — token organization binding", () => {
       { ...ORGS.blog, role: "owner", active: true },
     ]);
   });
+
+  it("reports the active organization's writing rules, and only the active one's", async () => {
+    apiTokenFindUnique.mockResolvedValue(tokenRow({ organization_id: ORGS.blog.id }));
+    membershipFindMany.mockResolvedValue([
+      { organization: { ...ORGS.interactor, writing_rules: "Interactor's house rules" }, role: "author" },
+      { organization: { ...ORGS.blog, writing_rules: "Link 3 related posts." }, role: "owner" },
+      { organization: { ...ORGS.mysonceo, writing_rules: null }, role: "admin" },
+    ]);
+
+    const { data } = await body(await GET(request(TOKEN)));
+
+    expect(data!.writing_rules).toBe("Link 3 related posts.");
+    expect(data!.organization).toEqual(ORGS.blog);
+    expect(JSON.stringify(data!.organizations)).not.toContain("house rules");
+  });
+
+  it("reports null writing rules when the organization has none", async () => {
+    apiTokenFindUnique.mockResolvedValue(tokenRow({ organization_id: ORGS.blog.id }));
+
+    const { data } = await body(await GET(request(TOKEN)));
+
+    expect(data!.writing_rules).toBeNull();
+  });
 });
 
 describe("GET /api/me — personal access token", () => {
