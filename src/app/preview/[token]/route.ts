@@ -26,6 +26,10 @@ const PROSE_CSS = `
   .prose-preview pre { background: #f3f4f6; border-radius: 0.25rem; padding: 1rem; overflow-x: auto; margin: 1rem 0; }
   .prose-preview strong { font-weight: 700; }
   .prose-preview em { font-style: italic; }
+  .prose-preview table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.9375rem; }
+  .prose-preview th, .prose-preview td { border: 1px solid #d1d5db; padding: 0.5rem 0.75rem; text-align: left; vertical-align: top; }
+  .prose-preview th { background: #f3f4f6; font-weight: 600; }
+  .prose-preview th p, .prose-preview td p { margin: 0; }
   .preview-live { float: right; font-weight: 600; }
   .preview-live::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-right: 0.375rem; border-radius: 9999px; background: #16a34a; vertical-align: middle; }
   main.preview-updated { animation: preview-flash 1.2s ease-out; }
