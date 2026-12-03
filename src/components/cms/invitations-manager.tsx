@@ -89,10 +89,18 @@ export function InvitationsManager() {
   const createMutation = useMutation({
     mutationFn: () => createInvitation({ email, name: name || undefined, role_name: roleName }),
     onSuccess: (invitation) => {
-      toast.success(`Invitation created for ${invitation.email}`, {
-        description:
-          "They will get the role automatically the first time they sign in with this email.",
-      });
+      if (invitation.status === "accepted") {
+        // They already had an account, so the route added them right away.
+        toast.success(`${invitation.email} added to this organization`, {
+          description: "They already had an account, so they're a member now.",
+        });
+        queryClient.invalidateQueries({ queryKey: ["users"] });
+      } else {
+        toast.success(`Invitation created for ${invitation.email}`, {
+          description:
+            "They will get the role automatically the first time they sign in with this email.",
+        });
+      }
       setCreateOpen(false);
       setEmail("");
       setName("");

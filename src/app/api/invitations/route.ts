@@ -102,11 +102,70 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Users are global (one row per person across every organization), but the
+  // Members list is per organization. So "has an account" is not "is a member
+  // here": refusing every existing account told the inviter to "assign roles
+  // directly" to someone the Members list does not show, with no way forward.
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) {
+    const organizationId = actor.organizationId;
+    if (!organizationId) {
+      return NextResponse.json(
+        { error: "You have no current organization to add this person to." },
+        { status: 400 }
+      );
+    }
+
+    const membership = await prisma.membership.findUnique({
+      where: {
+        organization_id_user_id: { organization_id: organizationId, user_id: existingUser.id },
+      },
+    });
+    if (membership) {
+      return NextResponse.json(
+        {
+          error: `${email} is already a member of this organization. Change their role from the Members tab instead.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // They already have an account, so there is no first sign-in to defer the
+    // grant to: add the Membership now (same grant rules as above already
+    // passed) and keep an accepted invitation as the record of who added them.
+    const now = new Date();
+    const [, invitation] = await prisma.$transaction([
+      prisma.membership.create({
+        data: { organization_id: organizationId, user_id: existingUser.id, role: roleName },
+      }),
+      prisma.invitation.create({
+        data: {
+          organization_id: organizationId,
+          email,
+          name: body.name || existingUser.name || null,
+          role_name: roleName,
+          notes: body.notes || null,
+          token: randomUUID(),
+          status: "accepted",
+          accepted_at: now,
+          expires_at: new Date(now.getTime() + INVITATION_TTL_MS),
+          last_sent_at: now,
+          invited_by_id: actor.user.id,
+        },
+      }),
+    ]);
+
     return NextResponse.json(
-      { error: "A user with this email already exists — assign roles directly instead" },
-      { status: 409 }
+      {
+        data: {
+          id: invitation.id,
+          email: invitation.email,
+          role_name: invitation.role_name,
+          status: invitation.status,
+          expires_at: invitation.expires_at.toISOString(),
+        },
+      },
+      { status: 201 }
     );
   }
 

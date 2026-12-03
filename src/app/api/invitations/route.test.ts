@@ -15,6 +15,10 @@ const roleFindUnique = vi.fn();
 const userFindUnique = vi.fn();
 const invitationFindFirst = vi.fn();
 const invitationCreate = vi.fn();
+const membershipFindUnique = vi.fn();
+const membershipCreate = vi.fn();
+const rawInvitationCreate = vi.fn();
+const transaction = vi.fn();
 
 vi.mock("@/lib/guard", () => ({
   requirePermission: (...a: unknown[]) => requirePermission(...a),
@@ -24,6 +28,12 @@ vi.mock("@/lib/db", () => ({
   prisma: {
     role: { findUnique: (...a: unknown[]) => roleFindUnique(...a) },
     user: { findUnique: (...a: unknown[]) => userFindUnique(...a) },
+    membership: {
+      findUnique: (...a: unknown[]) => membershipFindUnique(...a),
+      create: (...a: unknown[]) => membershipCreate(...a),
+    },
+    invitation: { create: (...a: unknown[]) => rawInvitationCreate(...a) },
+    $transaction: (...a: unknown[]) => transaction(...a),
   },
 }));
 
@@ -74,6 +84,16 @@ beforeEach(() => {
   userFindUnique.mockResolvedValue(null);
   invitationFindFirst.mockReset();
   invitationFindFirst.mockResolvedValue(null);
+  membershipFindUnique.mockReset();
+  membershipFindUnique.mockResolvedValue(null);
+  membershipCreate.mockReset();
+  membershipCreate.mockImplementation(({ data }: { data: unknown }) => ({ kind: "membership", data }));
+  rawInvitationCreate.mockReset();
+  rawInvitationCreate.mockImplementation(({ data }: { data: unknown }) => ({ kind: "invitation", data }));
+  transaction.mockReset();
+  transaction.mockImplementation((ops: Array<{ kind: string; data: Record<string, unknown> }>) =>
+    Promise.resolve(ops.map((op) => (op.kind === "invitation" ? { id: "inv-2", ...op.data } : op.data)))
+  );
   invitationCreate.mockReset();
   invitationCreate.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
     Promise.resolve({
@@ -155,5 +175,52 @@ describe("POST /api/invitations — the grant rules apply to invitations too", (
     expect(res.status).toBe(400);
     expect(body.error).toContain("wizard");
     expect(invitationCreate).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/invitations — someone who already has an account", () => {
+  it("adds an existing account that is not a member here, instead of refusing it", async () => {
+    requirePermission.mockResolvedValue(actor({ membershipRole: "admin" }));
+    userFindUnique.mockResolvedValue({ id: "user-david", email: "david@interactor.com", name: "David" });
+
+    const res = await POST(post({ email: "david@interactor.com", role_name: "editor" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.data.status).toBe("accepted");
+    expect(membershipCreate).toHaveBeenCalledWith({
+      data: { organization_id: "org-a", user_id: "user-david", role: "editor" },
+    });
+    expect(rawInvitationCreate.mock.calls[0][0].data).toMatchObject({
+      organization_id: "org-a",
+      email: "david@interactor.com",
+      status: "accepted",
+      invited_by_id: "admin-1",
+    });
+    expect(invitationCreate).not.toHaveBeenCalled();
+  });
+
+  it("says an existing member is already a member of this organization, and writes nothing", async () => {
+    requirePermission.mockResolvedValue(actor({ membershipRole: "admin" }));
+    userFindUnique.mockResolvedValue({ id: "user-david", email: "david@interactor.com", name: "David" });
+    membershipFindUnique.mockResolvedValue({ id: "m-1", role: "author" });
+
+    const res = await POST(post({ email: "david@interactor.com", role_name: "editor" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body.error).toMatch(/already a member of this organization/);
+    expect(transaction).not.toHaveBeenCalled();
+    expect(invitationCreate).not.toHaveBeenCalled();
+  });
+
+  it("still applies the grant rules before adding an existing account", async () => {
+    requirePermission.mockResolvedValue(actor({ membershipRole: "admin" }));
+    userFindUnique.mockResolvedValue({ id: "user-david", email: "david@interactor.com", name: "David" });
+
+    const res = await POST(post({ email: "david@interactor.com", role_name: "owner" }));
+
+    expect(res.status).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
   });
 });
