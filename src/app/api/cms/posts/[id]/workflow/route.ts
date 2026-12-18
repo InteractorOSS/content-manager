@@ -11,6 +11,9 @@ import { generateFeaturedImageOrNull } from "@/lib/featured-image";
 import { checkPostReadiness } from "@/lib/seo-readiness";
 import { notifyIndexNowForPost } from "@/lib/indexnow";
 import { syncPostSocialDelivery } from "@/lib/post-social-delivery";
+import { describeSocialShare, shareSocialOnPublish, type SocialShareResult } from "@/lib/post-social-share";
+import { publishScheduledNow } from "@/lib/social/publisher";
+import type { TenantDb } from "@/lib/tenant-db";
 import { HUMANIZER_VERSION } from "@/lib/humanizer";
 import { findHumanizerTells } from "@/lib/humanizer/tells";
 import { reviewWithHumanizer, reviewWarnings } from "@/lib/humanizer/review";
@@ -71,6 +74,40 @@ async function maybeProposeAmendment(post: {
     });
   } catch (e) {
     console.error("Continuous learning: failed to diff post", post.id, e);
+  }
+}
+
+// After a publish: give the post's social copy its link and destinations,
+// then, when the organization shares on publish, queue that copy and start
+// sending it. The network calls run in the background; what was queued and
+// what was skipped comes back so the writer is told. Returns null when this
+// step itself failed, which is logged and never fails the publish.
+async function shareAfterPublish(
+  db: TenantDb,
+  postId: string,
+  organizationId: string,
+  actorUserId: string
+): Promise<SocialShareResult | null> {
+  try {
+    await syncPostSocialDelivery(db, postId);
+    const org = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { social_share_on_publish: true },
+    });
+    const result = await shareSocialOnPublish(db, {
+      postId,
+      enabled: org?.social_share_on_publish ?? false,
+      actorUserId,
+    });
+    for (const sent of result.sending) {
+      void publishScheduledNow(sent.id).catch((e) =>
+        console.error("Share on publish: sending failed", sent.id, e)
+      );
+    }
+    return result;
+  } catch (e) {
+    console.error("Share on publish: failed for post", postId, e);
+    return null;
   }
 }
 
@@ -245,10 +282,14 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       // allowed to slow down or fail the publish response itself.
       void notifyIndexNowForPost(db, updated, [updated.slug]);
       // The post now has a public URL, so its social drafts can carry the
-      // link back to it. Same fire-and-forget rule: a failure here must not
-      // fail the publish.
-      void syncPostSocialDelivery(db, updated.id).catch(() => {});
-      return NextResponse.json({ data: format(updated, actor), ...(await humanizerReport()) });
+      // link back to it, and with share on publish turned on they go out now.
+      // Neither may fail the publish: the post is already published.
+      const social = await shareAfterPublish(db, updated.id, updated.organization_id, actor.user.id);
+      return NextResponse.json({
+        data: format(updated, actor),
+        ...(social && { social: { ...social, message: describeSocialShare(social) } }),
+        ...(await humanizerReport()),
+      });
     }
 
     case "unpublish": {

@@ -48,6 +48,22 @@ export function listConnectableServices() {
   return request<ConnectableService[]>("/services");
 }
 
+export type SocialSettings = {
+  /** Publishing a post also sends its social copy. */
+  share_on_publish: boolean;
+};
+
+export function getSocialSettings() {
+  return request<SocialSettings>("/settings");
+}
+
+export function updateSocialSettings(input: SocialSettings) {
+  return request<SocialSettings>("/settings", {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
 export function listChannels() {
   return request<SocialChannel[]>("/channels");
 }

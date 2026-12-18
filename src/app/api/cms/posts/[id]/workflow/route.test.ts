@@ -63,6 +63,26 @@ vi.mock("@/lib/humanizer/review", async (importOriginal) => ({
 vi.mock("@/lib/featured-image", () => ({ generateFeaturedImageOrNull: vi.fn() }));
 vi.mock("@/lib/ai/client", () => ({ aiConfigured: () => false }));
 vi.mock("@/lib/ai/style", () => ({ proposeGuideAmendment: vi.fn() }));
+const syncPostSocialDelivery = vi.fn();
+vi.mock("@/lib/post-social-delivery", () => ({
+  syncPostSocialDelivery: (...a: unknown[]) => syncPostSocialDelivery(...a),
+}));
+const shareSocialOnPublish = vi.fn();
+vi.mock("@/lib/post-social-share", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/post-social-share")>()),
+  shareSocialOnPublish: (...a: unknown[]) => shareSocialOnPublish(...a),
+}));
+const publishScheduledNow = vi.fn();
+vi.mock("@/lib/social/publisher", () => ({
+  publishScheduledNow: (...a: unknown[]) => publishScheduledNow(...a),
+}));
+let shareOnPublish = false;
+vi.mock("@/lib/db", () => ({
+  prisma: {
+    organization: { findUnique: vi.fn(async () => ({ social_share_on_publish: shareOnPublish })) },
+    post: { update: vi.fn() },
+  },
+}));
 
 import { POST } from "./route";
 
@@ -84,6 +104,61 @@ beforeEach(() => {
   reviewWithHumanizer.mockResolvedValue(null);
   postUpdate.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({ ...goodPost(), ...data }));
   contentApprovalCreate.mockResolvedValue({});
+  shareOnPublish = false;
+  syncPostSocialDelivery.mockReset();
+  syncPostSocialDelivery.mockResolvedValue(undefined);
+  shareSocialOnPublish.mockReset();
+  shareSocialOnPublish.mockImplementation(async (_db: unknown, input: { enabled: boolean }) => ({
+    enabled: input.enabled,
+    sending: [],
+    scheduled: [],
+    skipped: [],
+  }));
+  publishScheduledNow.mockReset();
+  publishScheduledNow.mockResolvedValue(undefined);
+});
+
+describe("POST workflow — share on publish", () => {
+  it("passes the organization's setting through and reports nothing while it is off", async () => {
+    postFindUnique.mockResolvedValue(goodPost({ organization_id: "org1" }));
+    const res = await post({ action: "publish" });
+    expect(res.status).toBe(200);
+    expect(syncPostSocialDelivery).toHaveBeenCalledWith(db, "p1");
+    expect(shareSocialOnPublish).toHaveBeenCalledWith(db, { postId: "p1", enabled: false, actorUserId: "u1" });
+    const body = await res.json();
+    expect(body.social).toEqual({ enabled: false, sending: [], scheduled: [], skipped: [], message: null });
+    expect(publishScheduledNow).not.toHaveBeenCalled();
+  });
+
+  it("starts sending what was queued and says so", async () => {
+    shareOnPublish = true;
+    shareSocialOnPublish.mockResolvedValue({
+      enabled: true,
+      sending: [{ id: "s1", network: "linkedin", label: "LinkedIn" }],
+      scheduled: [],
+      skipped: [{ network: "twitter", label: "X", reason: "No copy written yet." }],
+    });
+    postFindUnique.mockResolvedValue(goodPost({ organization_id: "org1" }));
+    const res = await post({ action: "publish" });
+    expect(res.status).toBe(200);
+    expect(shareSocialOnPublish).toHaveBeenCalledWith(db, expect.objectContaining({ enabled: true }));
+    expect(publishScheduledNow).toHaveBeenCalledWith("s1");
+    const { social } = await res.json();
+    expect(social.message).toBe("Sharing on LinkedIn. Not shared: X (No copy written yet).");
+  });
+
+  it("still publishes the post when sharing fails", async () => {
+    shareOnPublish = true;
+    shareSocialOnPublish.mockRejectedValue(new Error("db down"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    postFindUnique.mockResolvedValue(goodPost({ organization_id: "org1" }));
+    const res = await post({ action: "publish" });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.status).toBe("published");
+    expect(body.social).toBeUndefined();
+    spy.mockRestore();
+  });
 });
 
 describe("POST workflow — Search & AI readiness gate (G#32)", () => {

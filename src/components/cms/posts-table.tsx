@@ -151,8 +151,8 @@ export function PostsTable() {
 
   const publishMutation = useMutation({
     mutationFn: (id: string) => publishPost(id),
-    onSuccess: () => {
-      toast.success("Post published");
+    onSuccess: ({ socialMessage }) => {
+      toast.success("Post published", socialMessage ? { description: socialMessage } : undefined);
       queryClient.invalidateQueries({ queryKey: ["posts"] });
     },
     // The route names a specific reason (missing content, missing featured

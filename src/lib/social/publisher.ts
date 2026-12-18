@@ -557,6 +557,21 @@ export { canMarkPosted };
  *
  * Returns how many posts this tick worked on.
  */
+/**
+ * Publish one post already queued for now, without waiting for the next
+ * scheduler tick. Claims it the same way the tick does, so the tick and this
+ * call can race without sending anything twice; a post that isn't due, or
+ * that someone else already claimed, is left alone.
+ */
+export async function publishScheduledNow(postId: string): Promise<void> {
+  const claimed = await prisma.socialPost.updateMany({
+    where: { id: postId, status: "scheduled", scheduled_at: { lte: new Date() } },
+    data: { status: "publishing" },
+  });
+  if (claimed.count === 0) return;
+  await publishPost(postId);
+}
+
 export async function publishDuePosts(): Promise<number> {
   const now = new Date();
   await sweepStalledTargets(now);

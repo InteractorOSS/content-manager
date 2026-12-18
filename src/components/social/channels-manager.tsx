@@ -40,6 +40,9 @@ import {
   disconnectChannel,
   listChannelAccounts,
   setChannelDestinations,
+  getSocialSettings,
+  updateSocialSettings,
+  type SocialSettings,
 } from "@/lib/social-api";
 import { useMe } from "@/hooks/use-me";
 import { slugify } from "@/lib/slug";
@@ -718,9 +721,48 @@ export function ChannelsManager() {
 
   const canConnect = can("content:create");
 
+  const { data: settings } = useQuery<SocialSettings>({
+    queryKey: ["social-settings"],
+    queryFn: getSocialSettings,
+  });
+  const shareMutation = useMutation({
+    mutationFn: (on: boolean) => updateSocialSettings({ share_on_publish: on }),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(["social-settings"], saved);
+      toast.success(
+        saved.share_on_publish
+          ? "Publishing a post now shares it on social"
+          : "Publishing a post no longer shares it"
+      );
+    },
+    onError: () => toast.error("Couldn't save that. Nothing was changed."),
+  });
+
   return (
     <div className="space-y-8">
       {connectFailure && <FailureNotice failure={connectFailure} />}
+
+      <Card>
+        <CardContent className="flex items-start gap-4 p-4">
+          <div className="min-w-0 flex-1 space-y-1">
+            <Label htmlFor="share-on-publish" className="text-sm font-semibold">
+              Share on social when a post is published
+            </Label>
+            <p className="text-sm text-muted-foreground">
+              Publishing a post also sends its social copy (the Social tab in the editor) to the
+              accounts chosen for it, with a link to the post. Copy with no text, no account, or
+              that breaks a network&apos;s rules is left as a draft. Copy still in review stays
+              in review.
+            </p>
+          </div>
+          <Switch
+            id="share-on-publish"
+            checked={settings?.share_on_publish ?? false}
+            disabled={!settings || !can("content:publish") || shareMutation.isPending}
+            onCheckedChange={(on) => shareMutation.mutate(on)}
+          />
+        </CardContent>
+      </Card>
 
       {/* What is already connected comes first: it is what a returning person
           came to manage. With nothing connected there is nothing to show, so

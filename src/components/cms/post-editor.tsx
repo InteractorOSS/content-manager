@@ -371,8 +371,8 @@ export function PostEditor({ post }: PostEditorProps) {
         return publishPost(saved.id);
       }
     },
-    onSuccess: (saved) => {
-      toast.success("Post published");
+    onSuccess: ({ post: saved, socialMessage }) => {
+      toast.success("Post published", socialMessage ? { description: socialMessage } : undefined);
       setContentHash(saved.content_hash);
       queryClient.invalidateQueries({ queryKey: ["posts"] });
     },

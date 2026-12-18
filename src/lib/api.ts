@@ -217,8 +217,15 @@ export async function getApprovalHistory(id: string): Promise<ContentApproval[]>
   return data.data;
 }
 
-export async function publishPost(id: string): Promise<Post> {
-  return workflowAction(id, "publish");
+/** What publishing returns: the post, and a sentence on what was shared on social (null when nothing was). */
+export type PublishResult = { post: Post; socialMessage: string | null };
+
+export async function publishPost(id: string): Promise<PublishResult> {
+  const data = await request<{ data: Post; social?: { message?: string | null } }>(
+    `/posts/${id}/workflow`,
+    { method: "POST", body: JSON.stringify({ action: "publish" }) }
+  );
+  return { post: data.data, socialMessage: data.social?.message ?? null };
 }
 
 export async function unpublishPost(id: string): Promise<Post> {

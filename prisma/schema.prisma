@@ -30,6 +30,11 @@ model Organization {
   // (G#33): canonical profile URLs (company site, LinkedIn, X, …) tying the
   // Organization node to one real entity across the web.
   same_as     String[] @default([])
+  // When true, publishing a post also sends its social copy: every social
+  // draft of the post that has copy and at least one destination is approved
+  // and queued at that moment (src/lib/post-social-share.ts). Off by default,
+  // because it skips the social review step.
+  social_share_on_publish Boolean @default(false)
   inserted_at DateTime @default(now())
   updated_at  DateTime @updatedAt
 
