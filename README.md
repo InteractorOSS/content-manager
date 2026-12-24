@@ -14,7 +14,7 @@ API, authentication and permissions, the full REST reference, and the MCP tool r
 docker compose up -d      # start local Postgres (port 5460)
 npm install
 npx prisma db seed        # seed roles/permissions
-npm run dev                # dev server on port 4021
+npm run dev               # dev server on port 4021
 ```
 
 | Command | Purpose |
