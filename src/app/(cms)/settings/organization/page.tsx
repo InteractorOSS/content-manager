@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { OrganizationSettings } from "@/components/cms/organization-settings";
+import { OrganizationWritingRules } from "@/components/cms/organization-writing-rules";
 
 export const metadata: Metadata = {
   title: "Organization",
@@ -15,6 +16,7 @@ export default function OrganizationSettingsPage() {
         </p>
       </div>
       <OrganizationSettings />
+      <OrganizationWritingRules />
     </div>
   );
 }

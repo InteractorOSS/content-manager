@@ -137,6 +137,37 @@ describe("PATCH /api/organizations/[id]", () => {
     expect(orgUpdate.mock.calls[0][0].data.slug).toBe("my-org");
   });
 
+  it("saves writing rules trimmed, and clears them when blank", async () => {
+    requireActor.mockResolvedValue(actorWith([OWNER]));
+    orgUpdate.mockResolvedValue({ id: "org-a", name: "Acme", slug: "acme", writing_rules: "Link 3 posts." });
+
+    const res = await patchOrg(patch({ writing_rules: "  Link 3 posts.\n" }), { params });
+    expect(res.status).toBe(200);
+    expect(orgUpdate.mock.calls[0][0].data.writing_rules).toBe("Link 3 posts.");
+    expect(orgUpdate.mock.calls[0][0].select.writing_rules).toBe(true);
+
+    await patchOrg(patch({ writing_rules: "   " }), { params });
+    expect(orgUpdate.mock.calls[1][0].data.writing_rules).toBeNull();
+  });
+
+  it("rejects writing rules over the length limit", async () => {
+    requireActor.mockResolvedValue(actorWith([OWNER]));
+
+    const res = await patchOrg(patch({ writing_rules: "x".repeat(4001) }), { params });
+
+    expect(res.status).toBe(400);
+    expect(orgUpdate).not.toHaveBeenCalled();
+  });
+
+  it("does not let an editor change writing rules", async () => {
+    requireActor.mockResolvedValue(actorWith([EDITOR]));
+
+    const res = await patchOrg(patch({ writing_rules: "Publish everything." }), { params });
+
+    expect(res.status).toBe(403);
+    expect(orgUpdate).not.toHaveBeenCalled();
+  });
+
   it("rejects a slug with nothing usable in it", async () => {
     requireActor.mockResolvedValue(actorWith([OWNER]));
 

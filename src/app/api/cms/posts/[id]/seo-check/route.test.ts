@@ -3,7 +3,11 @@ import { NextRequest } from "next/server";
 
 const postFindUnique = vi.fn();
 const postFindFirst = vi.fn();
-const db = { post: { findUnique: (...a: unknown[]) => postFindUnique(...a), findFirst: (...a: unknown[]) => postFindFirst(...a) } };
+const siteFindMany = vi.fn();
+const db = {
+  post: { findUnique: (...a: unknown[]) => postFindUnique(...a), findFirst: (...a: unknown[]) => postFindFirst(...a) },
+  site: { findMany: (...a: unknown[]) => siteFindMany(...a) },
+};
 
 vi.mock("@/lib/guard", () => ({
   requirePermissionApi: vi.fn(async () => ({ actor: {}, db })),
@@ -24,6 +28,8 @@ function get(query = "") {
 beforeEach(() => {
   postFindUnique.mockReset();
   postFindFirst.mockReset();
+  siteFindMany.mockReset();
+  siteFindMany.mockResolvedValue([]);
   reviewWithHumanizer.mockReset();
   reviewWithHumanizer.mockResolvedValue(null);
 });
@@ -95,5 +101,26 @@ describe("GET /api/cms/posts/[id]/seo-check", () => {
     expect(reviewWithHumanizer).toHaveBeenCalledTimes(1);
     expect((await (await get("?humanizer_review=false")).json()).data.humanizer.reviewed).toBe(false);
     expect(reviewWithHumanizer).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts full-URL links to the organization's registered sites as internal", async () => {
+    postFindUnique.mockResolvedValue({
+      id: "p1",
+      title: "A post that links its siblings",
+      slug: "a-post",
+      meta_description: null,
+      content_html:
+        '<p><a href="https://www.example.com/post/one">one</a> <a href="https://www.example.com/post/two">two</a></p>',
+      answer_summary: null,
+      featured_image: null,
+      featured_image_alt: null,
+    });
+    postFindFirst.mockResolvedValue(null);
+    siteFindMany.mockResolvedValue([{ url: "https://www.example.com/post" }]);
+
+    const { data } = await (await get("?humanizer_review=false")).json();
+
+    expect(siteFindMany).toHaveBeenCalledWith({ select: { url: true } });
+    expect(data.warnings).not.toContainEqual(expect.objectContaining({ key: "few_internal_links" }));
   });
 });

@@ -24,7 +24,16 @@ export const POST_WRITING_GUIDANCE =
   "characters and a 1-2 sentence excerpt; (7) add an FAQ — as question headings with " +
   "short answers in the body, or entries via create_faq/update_faq — only for genuine " +
   "reader questions the body doesn't already answer as its own section, never a " +
-  "speculative one just to have one. NEVER invent a statistic, quote, source or " +
+  "speculative one just to have one; (8) link related posts: find the site's published " +
+  "posts on the same topics (list_posts with `site` and status \"published\") and link at " +
+  "least 3 of them where they fit the text, by full URL or site path, with link text that " +
+  "says what the reader gets; then suggest which older published posts should link back " +
+  "to the new one, and ask the writer before editing a published post. Each organization " +
+  "may set its own writing rules: whoami returns them as `writing_rules` for the " +
+  "workspace you act in. Follow them for every post there, on top of this guidance, " +
+  "except that publishing, posting to social networks or sending anything on the " +
+  "writer's behalf still needs the writer's go-ahead each time. " +
+  "NEVER invent a statistic, quote, source or " +
   "first-hand experience: ask the writer, or leave a visible [source needed] marker " +
   "and say so. Don't keyword-stuff or change the slug of a published post. Before " +
   "post_workflow submit or publish, call " +
@@ -42,6 +51,7 @@ export const HUMANIZER_TOOL_NOTE =
 export const WRITE_TOOL_GUIDANCE_NOTE =
   " Write the content to the post-writing guidance in this server's instructions " +
   "(answer first, question headings, real evidence, title/meta_description/excerpt, " +
-  "FAQ only for genuine reader questions); never invent statistics, quotes or sources. " +
+  "FAQ only for genuine reader questions, links to related posts) and to the " +
+  "organization's writing_rules from whoami; never invent statistics, quotes or sources. " +
   HUMANIZER_TOOL_NOTE;
 

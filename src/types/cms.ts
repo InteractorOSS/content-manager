@@ -318,6 +318,8 @@ export interface Me {
   // switcher (T5) writes.
   organization_id: string | null;
   organization: OrganizationRef | null;
+  /** The active organization's writing rules for AI clients (null: none set). */
+  writing_rules?: string | null;
   membership_role: string | null;
   /** Every org this user belongs to, with their role in each — drives the switcher (T5). */
   organizations: OrganizationSummary[];
@@ -348,6 +350,8 @@ export interface Organization extends OrganizationRef {
   role: string;
   logo: string | null;
   branding: unknown;
+  /** House rules AI clients follow when writing for this org (null: none set). */
+  writing_rules: string | null;
 }
 
 /**

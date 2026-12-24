@@ -5,6 +5,8 @@ import { requireActor } from "@/lib/guard";
 import { canManageOrgSettings, slugifyOrgName } from "@/lib/organizations";
 
 const MAX_NAME_LENGTH = 120;
+/** Long enough for a page of house rules; short enough to ride in every client's context. */
+const MAX_WRITING_RULES_LENGTH = 4000;
 
 /**
  * Resolve the caller's membership in `id`, or the response to return instead.
@@ -49,6 +51,7 @@ export async function GET(
       logo: true,
       branding: true,
       same_as: true,
+      writing_rules: true,
       inserted_at: true,
     },
   });
@@ -122,6 +125,17 @@ export async function PATCH(
   if (Array.isArray(body.same_as) && body.same_as.every((v) => typeof v === "string")) {
     data.same_as = (body.same_as as string[]).map((v) => v.trim()).filter(Boolean);
   }
+  // House rules for AI clients writing for this org. Blank clears them.
+  if (typeof body.writing_rules === "string" || body.writing_rules === null) {
+    const rules = typeof body.writing_rules === "string" ? body.writing_rules.trim() : "";
+    if (rules.length > MAX_WRITING_RULES_LENGTH) {
+      return NextResponse.json(
+        { error: `Writing rules must be ${MAX_WRITING_RULES_LENGTH} characters or fewer.` },
+        { status: 400 }
+      );
+    }
+    data.writing_rules = rules || null;
+  }
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });
@@ -131,7 +145,7 @@ export async function PATCH(
     const org = await prisma.organization.update({
       where: { id },
       data,
-      select: { id: true, name: true, slug: true, logo: true, branding: true, same_as: true },
+      select: { id: true, name: true, slug: true, logo: true, branding: true, same_as: true, writing_rules: true },
     });
     return NextResponse.json({ data: { ...org, role: check.membership.role } });
   } catch (e) {
